@@ -2,6 +2,8 @@
 
 StemForge is a macOS-first, offline electronic music stem splitter designed to separate dense club/progressive tracks cleanly into usable stems for study, remixing, and reference analysis.
 
+**Core goal: extract the chords and the melody.** In electronic music both usually end up together in the `other` stem, so the standard four-stem split is only the first stage. Judge design decisions by whether they help isolate chords and melody.
+
 ## Architecture & Development Phases
 Build in strict phases. Do not jump ahead until the current phase compiles and passes verification.
 
@@ -9,11 +11,19 @@ Build in strict phases. Do not jump ahead until the current phase compiles and p
   - Produce a working HTDemucs 4-stem ONNX model. Assume no official export exists; STFT/iSTFT may need to move out of the graph and into C++.
   - Check the ONNX output against the reference Python Demucs output on the same input.
   - Benchmark the Core ML EP against the CPU EP, and record which operators fall back to CPU. Choose the default EP from these results.
+- **Phase 0b — Chords & Melody Feasibility**
+  - Find out whether chords and melody can be usefully extracted from real electronic tracks. This is the riskiest part of the project: no off-the-shelf open model is known to do it reliably. Settle it before starting Phase 1.
+  - Test on short sections of real tracks where chords and melody overlap. Judge by ear, and measure wherever multitrack references exist.
+  - Audio route (separate `chords` and `melody` stems). Candidates: SAM Audio (text and time-span prompts), the MVSep 53-stem BS-RoFormer, and loop/repetition-based DSP.
+  - Note route (chords and melody as MIDI). Candidate: Basic Pitch, run on the `other` stem, plus logic to divide the notes into chords and melody.
+  - Compare first-stage models on `other` quality (HTDemucs vs SCNet XL), since errors there carry into the second stage.
+  - Record results, licenses, and a go/no-go for each route in `docs/`. If neither route is usable, rethink the scope before building further.
 - **Phase 1 — Standalone C++ CLI Prototype**
   - Minimal command-line tool that loads an input audio file (WAV/AIFF/FLAC), runs an ONNX stem separation model (HTDemucs 4-stem as the baseline) via ONNX Runtime (**Core ML** execution provider on Apple Silicon, with CPU fallback), and exports `drums.wav`, `bass.wav`, `vocals.wav`, and `other.wav`.
   - Resample input to the model rate and stems back to the source rate. Convert mono input to stereo.
   - Normalize input as the reference implementation does, and undo it on the output.
   - Process long files in fixed-length segments (about 7.8 s for HTDemucs; confirm against the exported model) with windowed overlap-add.
+  - Support a second stage that takes `other` as input, and any number of named outputs. Do not hardcode four stems or a single model. Add the chords/melody stage using whichever route passed Phase 0b.
   - Keep all inference logic decoupled from UI/DAW code inside `src/core/` so it can be reused directly in Phase 2.
 - **Phase 2 — JUCE Offline Drag-and-Drop Plugin (AU & VST3)**
   - Wrap `src/core/` in a JUCE plugin (CMake-based).
@@ -24,7 +34,7 @@ Build in strict phases. Do not jump ahead until the current phase compiles and p
 - **Phase 3 — Electronic Music Post-Processing**
   - Add targeted DSP refinement on top of separated stems:
     - Transient detection combined with a multiband crossover to separate kick transients from sub-bass tails (40–100 Hz). A crossover alone is not enough: the kick's click sits much higher and its body overlaps the bass.
-    - Mid/Side separation on `other` to emphasize centered leads or wide atmospheric pads. This splits center from sides, so it will not fully isolate either.
+    - Mid/Side processing on `other` as a helper for chords/melody extraction. It splits center from sides, not one part from another, so it does not meet the core goal by itself.
 
 ## Tech Stack & Environment
 - **OS:** macOS (Apple Silicon)
