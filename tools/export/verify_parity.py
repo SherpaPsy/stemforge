@@ -1,17 +1,19 @@
 """Step 4: compare full tracks through ONNX with the saved PyTorch reference.
 
 Usage: python verify_parity.py [config ...]     (default: cpu; see onnx_runner.py)
-Checks every folder in out/reference/. Exits non-zero if a target is missed.
+Checks every folder in out/reference/ and saves the stems for listening in
+out/stems/<config>/<track>/. Exits non-zero if a target is missed.
 """
 import sys
 import time
 from pathlib import Path
 
 import numpy as np
+import soundfile as sf
 import torch
 from demucs.apply import apply_model
 
-from htdemucs_core import MODEL_SAMPLE_RATE, error_db, load_model
+from htdemucs_core import MODEL_SAMPLE_RATE, STEMS, error_db, load_model
 from onnx_runner import make_session, separate_segment
 
 OUT = Path(__file__).parent / "out"
@@ -54,7 +56,11 @@ def main() -> None:
             print(f"{'PASS' if ok else 'FAIL'} {config} / {path.parent.name} "
                   f"({seconds:.0f} s, {seconds / took:.1f}x real time): "
                   + "  ".join(f"{k} {v:.1f}" for k, v in errors.items())
-                  + f"  peak {peak:.1f} dB")
+                  + f"  peak {peak:.1f} dB", flush=True)
+            folder = OUT / "stems" / config / path.parent.name
+            folder.mkdir(parents=True, exist_ok=True)
+            for stem, audio in zip(STEMS, out.numpy()):
+                sf.write(folder / f"{stem}.wav", audio.T, MODEL_SAMPLE_RATE, subtype="FLOAT")
     sys.exit(failed)
 
 
