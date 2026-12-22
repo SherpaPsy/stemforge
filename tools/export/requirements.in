@@ -1,0 +1,8 @@
+# Phase 0 tooling only: not shipped with StemForge.
+demucs==4.1.0      # MIT
+torch              # BSD-3-Clause
+onnx               # Apache-2.0
+onnxscript         # MIT
+onnxruntime        # MIT
+numpy              # BSD-3-Clause
+soundfile          # BSD-3-Clause (wraps libsndfile, LGPL)

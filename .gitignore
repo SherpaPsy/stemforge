@@ -46,3 +46,6 @@ xcuserdata/
 
 # Local Claude Code settings
 .claude/settings.local.json
+
+# Phase 0 generated references and exports
+tools/export/out/
