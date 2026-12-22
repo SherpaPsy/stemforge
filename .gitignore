@@ -1,0 +1,48 @@
+# Build output
+build/
+build-*/
+cmake-build-*/
+CMakeUserPresets.json
+compile_commands.json
+.cache/
+
+# Model weights: never commit (see Licensing in CLAUDE.md)
+*.onnx
+*.onnx.data
+*.onnx_data
+*.ort
+*.th
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.mlmodel
+*.mlmodelc/
+*.mlpackage/
+
+# Audio: never commit copyrighted tracks or separated stems
+*.[wW][aA][vV]
+*.[aA][iI][fF]
+*.[aA][iI][fF][fF]
+*.[fF][lL][aA][cC]
+*.[mM][pP]3
+*.[mM]4[aA]
+*.[oO][gG][gG]
+# Exception: synthetic or freely licensed test fixtures
+!tests/fixtures/**/*.wav
+!tests/fixtures/**/*.aiff
+!tests/fixtures/**/*.flac
+
+# Python (Phase 0 model export)
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# macOS and editors
+.DS_Store
+xcuserdata/
+.vscode/
+
+# Local Claude Code settings
+.claude/settings.local.json
