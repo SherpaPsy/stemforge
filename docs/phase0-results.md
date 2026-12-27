@@ -3,7 +3,8 @@
 Measured 2026-12-22 on an Apple M5 Pro (24 GB), macOS 27.3.1, ONNX Runtime
 1.32.0, PyTorch 2.16.0, Demucs 4.1.0.
 
-**Status:** all targets pass on synthetic audio. Real music is not tested yet.
+**Status:** all targets pass on synthetic audio and on two full real tracks.
+This shows the export matches PyTorch, not how good the separation sounds.
 
 ## Decision
 
@@ -49,6 +50,20 @@ format, so **`MLProgram` must be set explicitly**.
 Cached loads were confirmed in fresh processes: 0.2-0.3 s for `CPUAndGPU` and
 5.7 s for `ALL`.
 
+## Real music
+
+Two full electronic tracks, with the same targets as above. Core ML is
+`MLProgram`, `CPUAndGPU`.
+
+| Track | Configuration | Worst stem error | Target | Largest sample error | Processing time |
+|---|---|---|---|---|---|
+| A (8:38) | Core ML | -123 dB | -40 dB | -105 dB | 27 s |
+| A (8:38) | CPU | -85 dB | -60 dB | -64 dB | 50 s |
+| B (7:40) | Core ML | -123 dB | -40 dB | -84 dB | 26 s |
+| B (7:40) | CPU | -91 dB | -60 dB | -54 dB | 43 s |
+
+The four stems add up to the original mix to within -31 dB (A) and -35 dB (B).
+
 ## CPU fallback
 
 With `MLProgram`, 1,479 of 1,504 nodes run in Core ML. The other 25 (23 `Conv`,
@@ -82,7 +97,7 @@ would mean chunking those layers, or using Core ML directly without ONNX Runtime
 
 ## Open items
 
-- Test on real music, including listening for artefacts.
+- Listen to the real-music stems for artefacts. Only the numbers are checked so far.
 - The Core ML cache takes about 640 MB. Decide where it lives, and clear it
   whenever the model file changes so a stale compile is never used.
 - Weights: do not redistribute. Their licence is unclear, and the author is
