@@ -33,8 +33,10 @@ of Ableton Live that has Separate Stems.
 2. Run Separate Stems on the clip.
 3. Add a locator at the start of each section you want, such as `Intro`, `Build`,
    `Drop` and `Break`. Each section is 16 bars long.
-4. Add a locator called `chords only` where the chords play one full loop
-   without the melody. Without it, `other` is not split.
+4. Add a locator called `chords only` (or just `chords`) where the chords play
+   one full loop without the melody. If the chords change later on, add another.
+   Each section uses the latest one at or before its start, and sections before
+   the first one do not get `other` split.
 5. Save the set.
 
 **In a terminal:**
@@ -70,8 +72,8 @@ that with `--loop-bars` and `--chord-bars`, or see `--help` for every option.
 
 **Current limits:**
 
-- It needs a steady tempo and a chord progression that repeats, and every
-  section must use the same progression as the `chords only` loop.
+- It needs a steady tempo and a chord progression that repeats. Each section must
+  use the same progression as its `chords only` loop.
 - Separated chords sound thinner than the melody, and some of each part bleeds
   into the other.
 - The MIDI needs some cleanup: expect a few missing or extra notes, more on busy

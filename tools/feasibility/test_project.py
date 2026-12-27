@@ -7,7 +7,7 @@ import numpy as np
 
 from ableton import read_set
 from parts import bass_notes, sound_sheet
-from stemforge_project import cut, split_other
+from stemforge_project import CHORDS_ONLY, chords_bar, cut, split_other
 from test_synthetic import BPM, CHORDS, PHRASE, SR, tone
 
 rng = np.random.default_rng(0)
@@ -21,6 +21,8 @@ def score(found, truth, tol=.12):
 def test_bass():
     lines = {"held": [(0, 2, 38), (2, 1, 41), (3, 1, 36), (4, 3.5, 34), (8, 4, 31)],
              "sixteenths": [(i / 4, .2, [38, 38, 41, 38, 50, 38, 36, 43][i % 8]) for i in range(64)],
+             "rolling": [(b * 4 + q, d, p) for b in range(4) for q, d, p in
+                         ((0, 1.4, 26), (1.75, .4, 38), (2.25, .2, 26), (2.5, .4, 38), (3, .2, 26), (3.25, .2, 26), (3.5, .4, 26))],
              "legato": [(i, 1, [33, 40, 36, 28][i % 4]) for i in range(16)]}
     for label, line in lines.items():
         x = np.zeros((int(17 * 60 / BPM * SR), 2))
@@ -28,8 +30,13 @@ def test_bass():
             i, y = int(b * 60 / BPM * SR), tone(p, d, rng, 1, 0, .005, .04) * .2
             x[i:i + len(y)] += y[:len(x) - i]
         x += rng.normal(0, 1e-3, x.shape)
-        hit, extra = score(bass_notes(x, SR, BPM), [(b, p) for b, _, p in line])
-        print(f"bass {label}: {hit}/{len(line)} found, {extra} extra")
+        found = bass_notes(x, SR, BPM)
+        hit, extra = score(found, [(b, p) for b, _, p in line])
+        late = [min((s - b for s, _, q in found if q == p), key=abs) * 60000 / BPM for b, _, p in line
+                if score(found, [(b, p)])[0]]        # missed notes are counted in `hit`
+        print(f"bass {label}: {hit}/{len(line)} found, {extra} extra, starts {np.median(late):+.0f} ms (worst {max(late, key=abs):+.0f})")
+        # Low notes that follow on with no attack can only be placed to within a cycle or two (15-25 ms each).
+        assert abs(np.median(late)) < 12 and np.percentile(np.abs(late), 90) < 30
         assert hit >= .9 * len(line) and extra <= .1 * len(line)
     sheet = sound_sheet(x, SR, BPM, [(b, b + d, p) for b, d, p in line], "saw")
     h = [float(v) for v in next(l for l in sheet.splitlines() if l.startswith("Harm")).split(":")[1].split()]
@@ -95,7 +102,15 @@ def test_live_set():
     print("Live set: tempo, locators and clip positions correct")
 
 
+def test_chords_markers():
+    assert [chords_bar(b, [81, 177]) for b in (41, 81, 129, 176, 177, 209)] == [None, 81, 81, 81, 177, 177]
+    assert all(CHORDS_ONLY.fullmatch(n) for n in ("Chords", "chords only", "Chords 2", "chords only 2"))
+    assert not any(CHORDS_ONLY.fullmatch(n) for n in ("Drop", "Chords build"))
+    print("chords markers: each section uses the right loop")
+
+
 if __name__ == "__main__":
+    test_chords_markers()
     test_live_set()
     test_bass()
     test_vibrato()

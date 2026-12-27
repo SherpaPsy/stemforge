@@ -12,7 +12,7 @@ StemForge is a macOS-first, offline tool for taking electronic tracks apart so t
 `tools/feasibility/stemforge_project.py` works on an Ableton Live project folder:
 
 1. The user separates the whole track with Live's Separate Stems, adds a named locator at the start of each section, and saves the set.
-2. The tool reads the tempo, locators and stem clip positions from the newest `.als` that contains separated stems. A locator called `chords only` marks one full chord loop without the melody, which the splitter learns from.
+2. The tool reads the tempo, locators and stem clip positions from the newest `.als` that contains separated stems. A locator called `chords only` (or `chords`) marks one full chord loop without the melody, which the splitter learns from. There can be several: each section uses the latest one at or before its start, and `other` is not split in sections before the first.
 3. It writes audio, MIDI, a readable note list and a sound sheet (harmonics, width, pitch movement and so on) for each part.
 4. The user gives the note lists and sound sheets to an AI assistant to help build synth patches, for example over MCP in Warsaw Wave Revolt. This step is untested.
 
