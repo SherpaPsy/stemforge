@@ -57,15 +57,16 @@ samples are only read, never changed.
 My Project/stemforge/
   report.txt    which stems have sound in each section
   drums/        Intro_drums.wav, ...
-  bass/         Intro_bass.wav, .mid, _notes.txt, _sound.txt, ...
+  bass/         Intro_bass.wav, .mid, .json, _notes.txt, _sound.txt, ...
   vocals/       Intro_vocals.wav, ...
   other/        Intro_other.wav, plus Intro_chords and Intro_melody
-                (.wav, .mid, _notes.txt, _sound.txt) and Intro_rest.wav
+                (.wav, .mid, .json, _notes.txt, _sound.txt) and Intro_rest.wav
 ```
 
 `_notes.txt` lists the notes as text. `_sound.txt` describes the sound, including
 its brightness and stereo width, and for bass and melody its harmonics, to help
-you rebuild it on a synth.
+you rebuild it on a synth. The `.json` file holds both, ready to give to an AI
+assistant or a script.
 
 By default it expects an 8-bar chord loop with a new chord every 2 bars. Change
 that with `--loop-bars` and `--chord-bars`, or see `--help` for every option.

@@ -19,7 +19,7 @@ import numpy as np
 import soundfile as sf
 
 from ableton import find_set, read_set
-from parts import bass_notes, note_list, sound_sheet
+from parts import bass_notes, note_list, part_json, sound_sheet
 from split_by_reference import split, write_midi
 
 STEMS = ("drums", "bass", "vocals", "other")
@@ -149,7 +149,7 @@ def main():
         if (n, b, c) not in todo:
             report.append(f"{n}: SKIPPED, bars {b}-{b + c - 1} are not covered by the stems")
 
-    def save(folder, stem, x=None, notes=None, first_bar=1, single=True, sheet=True):
+    def save(folder, stem, x=None, notes=None, first_bar=1, bars=1, single=True):
         d = out / folder
         d.mkdir(parents=True, exist_ok=True)
         if x is not None:
@@ -157,8 +157,9 @@ def main():
         if notes is not None:
             write_midi(d / f"{stem}.mid", notes, bpm)
             (d / f"{stem}_notes.txt").write_text(note_list(notes, bpm, first_bar, stem))
-        if sheet and notes is not None:
-            (d / f"{stem}_sound.txt").write_text(sound_sheet(x, sr, bpm, notes, stem, single))
+            text, sound = sound_sheet(x, sr, bpm, notes, stem, single)
+            (d / f"{stem}_sound.txt").write_text(text)
+            (d / f"{stem}.json").write_text(part_json(notes, bpm, first_bar, bars, stem, sound))
 
     print("\n".join(["", *report]), flush=True)
     steps, done = len(todo) * len(STEMS), 0
@@ -183,13 +184,13 @@ def main():
             if label == "empty":
                 continue
             notes = bass_notes(x, sr, bpm) if s == "bass" else None
-            save(s, f"{n}_{s}", x, notes, b)
+            save(s, f"{n}_{s}", x, notes, b, c)
             if notes is not None:
                 report.append(f"          {len(notes)} notes")
             if s == "other" and ref_bar:
                 parts = split_other(audio[s], sr, bpm, where(b), c * 4, where(ref_bar), a.loop_bars * 4, a.chord_bars * 4)
                 for p, (y, ns) in parts.items():
-                    save(s, f"{n}_{p}", y, ns, b, single=p == "melody")
+                    save(s, f"{n}_{p}", y, ns, b, c, single=p == "melody")
                     lab, sh, lev = activity(y, sr, bpm)
                     report.append(f"    {p:7} {lab:7} {'' if ns is None else f'{len(ns)} notes'}")
         print("\n".join("      " + line for line in report[listed:]), flush=True)

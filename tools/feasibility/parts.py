@@ -1,4 +1,6 @@
 """Bass notes, readable note lists and sound sheets for separated parts."""
+import json
+
 import numpy as np
 from scipy.ndimage import median_filter
 from scipy.signal import butter, resample_poly, sosfiltfilt
@@ -112,22 +114,44 @@ def note_list(notes, bpm, first_bar, title):
     return "\n".join(rows) + "\n"
 
 
+def part_json(notes, bpm, first_bar, bars, title, sound):
+    """Notes and sound measurements in one file, for AI assistants and scripts."""
+    head = {"part": title, "bpm": bpm, "time_signature": "4/4", "first_bar": first_bar, "bars": bars,
+            "about": "start_beat and start_s count from the start of the section. position is the track's "
+                     "bar.beat.sixteenth, to the nearest sixteenth. C4 = MIDI 60 (Ableton shows this as C3). "
+                     "Loudness of individual notes is not measured. The sound was measured from a separated "
+                     "stem, so it includes effects, reverb and leftover bleed.",
+            "sound": sound}
+    rows = []
+    for s, e, p in sorted(notes):
+        q = max(0, round(s * 4))
+        rows.append(json.dumps({
+            "position": f"{first_bar + q // 16}.{q // 4 % 4 + 1}.{q % 4 + 1}", "note": name(p), "midi": int(p),
+            "start_beat": round(float(s), 3), "length_beats": round(float(e - s), 3),
+            "start_s": round(float(s) * 60 / bpm, 4), "end_s": round(float(e) * 60 / bpm, 4)}))
+    # One note per line keeps the file short and easy to read.
+    return (json.dumps(head, indent=2)[:-2] + ',\n  "notes": [\n    ' + ",\n    ".join(rows) + "\n  ]\n}\n")
+
+
 def _db(v):
     return 20 * np.log10(max(float(v), 1e-9))
 
 
 def sound_sheet(x, sr, bpm, notes, title, single_notes=True):
-    """Measurements that help recreate the sound on a synth."""
+    """Measurements that help recreate the sound on a synth, as (text, dict)."""
     mid, side = x.mean(1), (x[:, 0] - x[:, 1]) / 2
     spec = np.abs(np.fft.rfft(mid * np.hanning(len(mid)))) ** 2
     f = np.fft.rfftfreq(len(mid), 1 / sr)
     cum = np.cumsum(spec) / (spec.sum() + 1e-20)
+    data = {"sides_vs_centre_db": round(_db(np.sqrt((side ** 2).mean())) - _db(np.sqrt((mid ** 2).mean())), 1),
+            "half_energy_below_hz": round(float(f[np.searchsorted(cum, .5)])),
+            "95_percent_energy_below_hz": round(float(f[np.searchsorted(cum, .95)]))}
     out = [f"# {title}", "Measured from a separated stem, so effects, reverb and leftover bleed are included.",
            "Use as a starting point, then compare by ear.", "",
            f"Stereo: sides are {_db(np.sqrt((side ** 2).mean())) - _db(np.sqrt((mid ** 2).mean())):+.0f} dB relative to the centre",
            f"Brightness: half the energy is below {f[np.searchsorted(cum, .5)]:.0f} Hz, 95% below {f[np.searchsorted(cum, .95)]:.0f} Hz"]
     if not single_notes or not notes:
-        return "\n".join(out) + "\n"
+        return "\n".join(out) + "\n", data
     spb, harm, attack, sustain, depth, rate = 60 / bpm, [], [], [], [], []
     for s, e, p in sorted(notes, key=lambda n: n[0] - n[1])[:12]:
         a, b = int(s * spb * sr), int(e * spb * sr)
@@ -162,15 +186,20 @@ def sound_sheet(x, sr, bpm, notes, title, single_notes=True):
                 depth.append(V[ok].max())        # size of that wobble alone, not all drift
     if harm:
         h = np.median(np.array(harm) - np.max(harm, axis=1, keepdims=True), axis=0)
+        data["harmonics_1_to_10_db"] = [round(float(v), 1) for v in h]
+        data["plain_saw_harmonics_db"] = [round(-20 * float(np.log10(n)), 1) + 0.0 for n in range(1, 11)]
         out += ["Harmonics 1-10 (dB, loudest = 0): " + " ".join(f"{v:.0f}" for v in h),
                 "  For comparison, a plain saw:    " + " ".join(f"{-20 * np.log10(n):.0f}" for n in range(1, 11)),
                 "  and a plain square:             " + " ".join(f"{-20 * np.log10(n):.0f}" if n % 2 else "-" for n in range(1, 11))]
     if len(attack) >= 3:
+        data["attack_ms"] = round(float(np.median(attack)))
         out.append(f"Attack: about {np.median(attack):.0f} ms (from {len(attack)} notes)")
     else:
         out.append("Attack: not measurable, too few notes start from near silence")
     if sustain:
+        data["level_at_note_end_db"] = round(float(np.median(sustain)), 1)
         out.append(f"Level at the end of a note: {np.median(sustain):+.0f} dB relative to its start")
     if depth:
+        data["pitch_movement"] = {"rate_hz": round(float(np.median(rate)), 1), "cents_either_way": round(float(np.median(depth)))}
         out.append(f"Pitch movement: {np.median(rate):.1f} Hz, about {np.median(depth):.0f} cents either way (left channel)")
-    return "\n".join(out) + "\n"
+    return "\n".join(out) + "\n", data

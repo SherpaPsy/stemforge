@@ -1,12 +1,13 @@
 """Checks with known answers for the bass notes, section splitting and Live set reading."""
 import gzip
+import json
 import tempfile
 from pathlib import Path
 
 import numpy as np
 
 from ableton import read_set
-from parts import bass_notes, sound_sheet
+from parts import bass_notes, part_json, sound_sheet
 from stemforge_project import CHORDS_ONLY, chords_bar, cut, split_other
 from test_synthetic import BPM, CHORDS, PHRASE, SR, tone
 
@@ -38,7 +39,7 @@ def test_bass():
         # Low notes that follow on with no attack can only be placed to within a cycle or two (15-25 ms each).
         assert abs(np.median(late)) < 12 and np.percentile(np.abs(late), 90) < 30
         assert hit >= .9 * len(line) and extra <= .1 * len(line)
-    sheet = sound_sheet(x, SR, BPM, [(b, b + d, p) for b, d, p in line], "saw")
+    sheet = sound_sheet(x, SR, BPM, [(b, b + d, p) for b, d, p in line], "saw")[0]
     h = [float(v) for v in next(l for l in sheet.splitlines() if l.startswith("Harm")).split(":")[1].split()]
     assert all(abs(v + 20 * np.log10(n)) < 2 for n, v in enumerate(h, 1)), h
     print("sound sheet: saw harmonics within 2 dB")
@@ -49,7 +50,7 @@ def test_vibrato():
     cents = 15 * np.sin(2 * np.pi * 5 * t)
     ph = 2 * np.pi * np.cumsum(349.2 * 2 ** (cents / 1200)) / SR
     x = np.repeat(sum(np.sin(h * ph) / h for h in range(1, 9))[:, None] * .1, 2, 1)
-    line = next(l for l in sound_sheet(x, SR, BPM, [(0, 2 * BPM / 60, 65)], "v").splitlines() if l.startswith("Pitch"))
+    line = next(l for l in sound_sheet(x, SR, BPM, [(0, 2 * BPM / 60, 65)], "v")[0].splitlines() if l.startswith("Pitch"))
     rate, depth = float(line.split()[2]), float(line.split()[5])
     print(f"vibrato: measured {rate} Hz, {depth} cents (true 5 Hz, 15 cents)")
     assert abs(rate - 5) < .4 and abs(depth - 15) < 3
@@ -109,7 +110,17 @@ def test_chords_markers():
     print("chords markers: each section uses the right loop")
 
 
+def test_json():
+    notes = [(0.02, 1.5, 65), (17.75, 18, 64)]
+    d = json.loads(part_json(notes, 120, 129, 16, "Drop_melody", {"attack_ms": 5}))
+    assert [n["position"] for n in d["notes"]] == ["129.1.1", "133.2.4"]
+    assert d["notes"][1]["start_s"] == 8.875 and d["notes"][0]["note"] == "F4" and d["sound"]["attack_ms"] == 5
+    assert json.loads(part_json([], 120, 1, 16, "x", {}))["notes"] == []
+    print("json: valid, positions and times correct")
+
+
 if __name__ == "__main__":
+    test_json()
     test_chords_markers()
     test_live_set()
     test_bass()
