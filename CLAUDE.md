@@ -1,8 +1,28 @@
 # StemForge
 
-StemForge is a macOS-first, offline electronic music stem splitter designed to separate dense club/progressive tracks cleanly into usable stems for study, remixing, and reference analysis.
+StemForge is a macOS-first, offline tool for taking electronic tracks apart so they can be studied, recreated and remixed. It works on the stems of dense club/progressive tracks, and concentrates on the part other tools leave tangled: the `other` stem.
 
 **Core goal: extract the chords and the melody.** In electronic music both usually end up together in the `other` stem, so the standard four-stem split is only the first stage. Judge design decisions by whether they help isolate chords and melody.
+
+**Deliver both audio and MIDI for each part.** MIDI is for replaying and studying the part. Audio is for remixing and for recreating the sound as a synth patch. Neither is optional.
+
+**Do not compete on the four-stem split.** Ableton Live and Logic already do it well enough, so accept their stems as input. Our own HTDemucs stage is an alternative source, not the selling point.
+
+## Current Workflow (Phase 0b prototype)
+`tools/feasibility/stemforge_project.py` works on an Ableton Live project folder:
+
+1. The user separates the whole track with Live's Separate Stems, adds a named locator at the start of each section, and saves the set.
+2. The tool reads the tempo, locators and stem clip positions from the newest `.als` that contains separated stems. A locator called `chords only` marks one full chord loop without the melody, which the splitter learns from.
+3. It writes audio, MIDI, a readable note list and a sound sheet (harmonics, width, pitch movement and so on) for each part.
+4. The user gives the note lists and sound sheets to an AI assistant to help build synth patches, for example over MCP in Warsaw Wave Revolt. This step is untested.
+
+Rules for this workflow:
+- **Output always goes in `<Ableton project>/stemforge/`**, in `drums/`, `bass/`, `vocals/` and `other/`. Files are named `<Section>_<part>`, for example `Intro_drums.wav`. Chords, melody and rest go in `other/`.
+- **Never modify the `.als` file or anything outside `stemforge/`.** Do not replace earlier output unless the user passes `--overwrite`.
+- Sections are all the same length (16 bars by default).
+- Separate the full track before cutting sections, because the chords-only loop may be in a different section.
+- Files start on the musical downbeat, so audio and MIDI line up when dropped on the bar line. Tracks that sit off Live's grid need `--offset`, unless the clip was repositioned before separating.
+- Drum MIDI is left to Live's Convert Drums. Vocals get no MIDI.
 
 ## Architecture & Development Phases
 Build in strict phases. Do not jump ahead until the current phase compiles and passes verification.
@@ -18,11 +38,14 @@ Build in strict phases. Do not jump ahead until the current phase compiles and p
   - Note route (chords and melody as MIDI). Candidate: Basic Pitch, run on the `other` stem, plus logic to divide the notes into chords and melody.
   - Compare first-stage models on `other` quality (HTDemucs vs SCNet XL), since errors there carry into the second stage.
   - Record results, licenses, and a go/no-go for each route in `docs/`. If neither route is usable, rethink the scope before building further.
+  - **Status (2026-12-27): in progress, no go/no-go yet.** A repetition-based DSP splitter gave usable chords and melody audio (judged by ear) and mostly correct MIDI on one 32-bar clip of a real track. It needs a steady tempo, a repeating progression and a chords-only loop, whose position the user supplies. SAM Audio, the 53-stem model and Basic Pitch have not been tried.
+  - **Next:** run full tracks with several sections, test a track where the chords never play alone, and check that the sound sheets lead to useful patches.
 - **Phase 1 — Standalone C++ CLI Prototype**
   - Minimal command-line tool that loads an input audio file (WAV/AIFF/FLAC), runs an ONNX stem separation model (HTDemucs 4-stem as the baseline) via ONNX Runtime (**Core ML** execution provider on Apple Silicon, with CPU fallback), and exports `drums.wav`, `bass.wav`, `vocals.wav`, and `other.wav`.
   - Resample input to the model rate and stems back to the source rate. Convert mono input to stereo.
   - Normalize input as the reference implementation does, and undo it on the output.
   - Process long files in fixed-length segments (about 7.8 s for HTDemucs; confirm against the exported model) with windowed overlap-add.
+  - Accept existing stems (for example from Live or Logic) as input, skipping the first stage.
   - Support a second stage that takes `other` as input, and any number of named outputs. Do not hardcode four stems or a single model. Add the chords/melody stage using whichever route passed Phase 0b.
   - Keep all inference logic decoupled from UI/DAW code inside `src/core/` so it can be reused directly in Phase 2.
 - **Phase 2 — JUCE Offline Drag-and-Drop Plugin (AU & VST3)**
@@ -45,6 +68,7 @@ Build in strict phases. Do not jump ahead until the current phase compiles and p
 - **Target Install Path (Local Testing):** `~/Library/Audio/Plug-Ins/Components/` (AU) and `~/Library/Audio/Plug-Ins/VST3/` (VST3)
 
 ## Build & Verification Rules
+- For changes in `tools/feasibility/`, run `test_project.py` and `test_synthetic.py` (also with `--high`) from that folder with its `.venv`. After changing the splitter, compare the synthetic scores with those from before the change.
 - Always verify changes by compiling from the terminal (`cmake -B build && cmake --build build`) and fixing any warnings or errors before handing back.
 - For Phase 1, also verify that:
   - Stems match the Python Demucs reference within a documented tolerance.
