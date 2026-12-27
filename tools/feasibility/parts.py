@@ -3,6 +3,9 @@ import numpy as np
 from scipy.ndimage import median_filter
 from scipy.signal import butter, resample_poly, sosfiltfilt
 
+FLOOR = 0.01             # quietest level that matters for attacks, relative to loud notes (energy)
+LOOKBACK = 0.06          # seconds: the most a pitch reading lags behind its attack
+MIN_RISE = 2             # dB: smallest jump in level that counts as a new bass attack
 NAMES = "C C# D D# E F F# G G# A A# B".split()
 
 
@@ -33,6 +36,39 @@ def yin(x, sr, fmin, fmax, hop_s=0.005):
     return np.arange(len(fr)) * hop / sr, hz, bad
 
 
+def attack_times(x, sr, notes):
+    """Move each note's start (seconds) back to the attack that caused it.
+
+    Pitch can only be read once the analysis window is mostly full of the new
+    note, so it reports low notes late. The attack shows up sooner as the
+    steepest rise in level above 90 Hz. Level is averaged over one cycle of the
+    note, or the cycles themselves would look like attacks. Notes that follow on
+    with no attack start midway through the gap in the pitch reading, because
+    that window is centred on the change.
+    """
+    y = sosfiltfilt(butter(2, 90, "high", fs=sr, output="sos"), x.mean(1)) ** 2
+    ms, rises, out = sr / 1000, {}, []
+    grid = np.arange(int(len(y) / ms)) * ms          # one value per millisecond
+    for i, (t, _, p) in enumerate(notes):
+        if p not in rises:
+            cycle = 1000 / (440 * 2 ** ((p - 69) / 12))
+            w, k = int(cycle * ms), max(4, round(cycle / 2))
+            level = np.convolve(y, np.ones(w) / w, "same")
+            # The floor stops the first trace of a note after silence counting as its attack.
+            level = 10 * np.log10(level + FLOOR * np.percentile(level, 95) + 1e-12)
+            level = np.interp(grid, np.arange(len(y)), level)
+            rises[p] = np.zeros_like(level)
+            rises[p][k:-k] = level[2 * k:] - level[:-2 * k]
+        a = max(int((t - LOOKBACK) * 1000), 0)
+        seg = rises[p][a:int((t + .015) * 1000)]
+        gap = t - notes[i - 1][1] if i else np.inf
+        if len(seg) and seg.max() > MIN_RISE:
+            out.append((a + int(seg.argmax())) / 1000)
+        else:
+            out.append(t - gap / 2 if gap < .12 else t)
+    return out
+
+
 def bass_notes(x, sr, bpm):
     """Single-note bass line as [(start beat, end beat, MIDI pitch)]."""
     low = 4410
@@ -55,10 +91,14 @@ def bass_notes(x, sr, bpm):
         hit = i < len(p) and rise[i] > 5 and rise[i - 1] <= 5 and i - last_hit > 12
         if i == len(p) or p[i] != p[s] or hit:
             if p[s] >= 0 and t[i - 1] - t[s] >= 0.05:
-                out.append((t[s] * bpm / 60, t[i - 1] * bpm / 60, int(p[s])))
+                out.append((t[s], t[i - 1], int(p[s])))
             s = i
             last_hit = i if hit else last_hit
-    return out
+    begin = attack_times(x, sr, out)
+    for i in range(1, len(out)):                     # keep notes in order, at least 30 ms apart
+        begin[i] = begin[i] if begin[i] > begin[i - 1] + .03 else out[i][0]
+    end = [min(n[1], b) for n, b in zip(out, begin[1:] + [np.inf])]
+    return [(b * bpm / 60, e * bpm / 60, n[2]) for b, e, n in zip(begin, end, out)]
 
 
 def note_list(notes, bpm, first_bar, title):
