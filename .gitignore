@@ -49,3 +49,6 @@ xcuserdata/
 
 # Phase 0 generated references and exports
 tools/export/out/
+
+# Local test tracks, MIDI and results: never commit
+/local/
